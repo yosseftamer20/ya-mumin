@@ -17,37 +17,31 @@ def main():
                 '\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>' \
                 '\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>' \
                 '\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n'
-        s = s.replace("<application", perms + "    <application")
+        if "<uses-permission" not in s:
+            s = s.replace("<application", perms + "    <application")
+        
         s = s.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n            android:showWhenLocked="true"\n            android:turnScreenOn="true"')
+        
         recv = '\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>' \
                '\n        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">' \
                '\n            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>' \
                '\n        </receiver>\n'
-        s = s.replace("</application>", recv + "    </application>")
+        if "ScheduledNotificationReceiver" not in s:
+            s = s.replace("</application>", recv + "    </application>")
         mf.write_text(s, encoding="utf8")
 
-    # 2. build.gradle.kts (Kotlin DSL)
-    gk = app_dir / "build.gradle.kts"
-    if gk.exists():
-        t = gk.read_text(encoding="utf8")
-        t = t.replace("isCoreLibraryDesugaringEnabled = false", "isCoreLibraryDesugaringEnabled = true")
-        if "isCoreLibraryDesugaringEnabled" not in t:
-            t = t.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true")
-        t = re.sub(r"minSdk = .*", "minSdk = 24", t)
-        if 'coreLibraryDesugaring' not in t:
-            t = t.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")')
-        gk.write_text(t, encoding="utf8")
-
-    # 3. build.gradle (Groovy DSL)
+    # 2. build.gradle (إصلاح مشكلة Desugaring)
     gg = app_dir / "build.gradle"
     if gg.exists():
         t = gg.read_text(encoding="utf8")
-        t = t.replace("coreLibraryDesugaringEnabled false", "coreLibraryDesugaringEnabled true")
+        # تعديل minSdkVersion
+        t = re.sub(r"minSdkVersion .*", "minSdkVersion 24", t)
+        # تفعيل Desugaring
         if "coreLibraryDesugaringEnabled" not in t:
             t = t.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
-        t = re.sub(r"minSdkVersion .*", "minSdkVersion 24", t)
-        if 'coreLibraryDesugaring' not in t:
-            t = t.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'")
+        # إضافة المكتبة المطلوبة في نهاية الملف
+        if "coreLibraryDesugaring" not in t:
+            t += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
         gg.write_text(t, encoding="utf8")
 
 if __name__ == "__main__": main()
