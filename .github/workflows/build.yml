@@ -1,0 +1,96 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['.github/workflows/build.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Write app source
+        run: |
+          mkdir -p src/.
+          cat > src/pubspec.yaml <<'SALAH_EOF'
+          name: ya_mumin
+          description: منبه الصلاة مع متابعة التأخير والاستبيان - يا مؤمن
+          publish_to: 'none'
+          version: 0.1.0+1
+
+          environment:
+            sdk: '>=3.3.0 <4.0.0'
+
+          dependencies:
+            flutter:
+              sdk: flutter
+            geolocator: ^13.0.0
+            flutter_local_notifications: ^19.0.0
+            timezone: ^0.10.0
+            shared_preferences: ^2.3.0
+            audioplayers: ^6.1.0
+            path_provider: ^2.1.0
+            file_picker: ^6.2.0
+
+          flutter:
+            uses-material-design: true
+            assets:
+              - assets/images/app_icon.png
+          SALAH_EOF
+
+          mkdir -p src/lib src/tools assets/images
+
+          cp app_icon.png assets/images/app_icon.png
+
+          cp lib/main.dart src/lib/main.dart
+          cp lib/store.dart src/lib/store.dart
+          cp lib/service.dart src/lib/service.dart
+          cp lib/audio_trimmer.dart src/lib/audio_trimmer.dart
+
+          cp tools/patch_android.py src/tools/patch_android.py
+
+      - name: Create Android project and apply our code
+        run: |
+          flutter create --org com.example --project-name ya_mumin --platforms=android app
+          rm -rf app/lib app/test
+          cp -r src/lib app/lib
+          cp src/pubspec.yaml app/pubspec.yaml
+          cp -r src/assets app/assets 2>/dev/null || true
+          python3 src/tools/patch_android.py app
+
+      - name: Build release APK
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload APK (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: salah-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish APK (release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: يا مؤمن build ${{ github.run_number }}
+          files: app/build/app/outputs/flutter-apk/app-release.apk
